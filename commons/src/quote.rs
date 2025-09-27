@@ -8,6 +8,7 @@ use std::{collections::HashMap, ops::Deref};
 pub struct SwapExactInQuote {
     pub amount_out: u64,
     pub fee: u64,
+    pub failed: bool,
 }
 
 #[derive(Debug)]
@@ -184,6 +185,10 @@ pub fn quote_exact_in(
         calculate_transfer_fee_excluded_amount(in_mint_account, amount_in, epoch)?.amount;
 
     let mut amount_left = transfer_fee_excluded_amount_in;
+    let timemark = std::time::Instant::now();
+    let max_compute_time = std::time::Duration::from_millis(50);
+    let max_count: i32 = 1000;
+    let mut count = 0;
 
     while amount_left > 0 {
         let active_bin_array_pubkey = get_bin_array_pubkeys_for_swap(
@@ -202,6 +207,16 @@ pub fn quote_exact_in(
             .context("Active bin array not found")?;
 
         loop {
+            count += 1;
+            if count > max_count || timemark.elapsed() >= max_compute_time {
+                // println!("Meteora dlmm compute time > 1 second. {}", count);
+                return Ok(SwapExactInQuote {
+                    amount_out: 0,
+                    fee: 0,
+                    failed: true,
+                });
+            }
+
             if !active_bin_array.is_bin_id_within_range(lb_pair.active_id)? || amount_left == 0 {
                 break;
             }
@@ -241,6 +256,7 @@ pub fn quote_exact_in(
     Ok(SwapExactInQuote {
         amount_out: transfer_fee_excluded_amount_out,
         fee: total_fee,
+        failed: false,
     })
 }
 
